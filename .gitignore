@@ -1,0 +1,6 @@
+# 本地虚拟环境与测试产物不收库
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/test_reject_assay_*.db

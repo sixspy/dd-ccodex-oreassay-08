@@ -5,6 +5,7 @@ import json
 import os
 import sqlite3
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from models import DOMAIN, PRODUCT_NAME, SKELETON, SUB_DIRECTION, USERS
@@ -25,10 +26,29 @@ PRODUCT_META = {
 
 def connect() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=30000")
     return conn
+
+
+@contextmanager
+def write_tx(conn: sqlite3.Connection):
+    """显式 BEGIN IMMEDIATE，写锁先行，串行化跨进程争用（替身方无锁双成的防线）。
+
+    进入时须尚未处于隐式事务；写者二会阻塞至 busy_timeout，再读到写者一
+    已提交的占位结果，从而判定为败方。
+    """
+    if conn.in_transaction:
+        raise RuntimeError("write_tx 须在未开启事务的连接上进入")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+    except BaseException:
+        conn.execute("ROLLBACK")
+        raise
+    conn.execute("COMMIT")
 
 
 SCHEMA = """
@@ -78,6 +98,11 @@ CREATE TABLE IF NOT EXISTS assay_runs(
   code TEXT UNIQUE NOT NULL,
   sample_id INTEGER NOT NULL REFERENCES sample_seals(id),
   bench_id INTEGER REFERENCES lab_benches(id),
+  run_kind TEXT NOT NULL DEFAULT 'routine',
+  reject_id INTEGER REFERENCES reject_reasays(id),
+  chain_sample_seal_id INTEGER,
+  chain_voided_cert_id INTEGER,
+  race_key TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL,
   cu_pct REAL,
   fe_pct REAL,
@@ -130,11 +155,23 @@ CREATE TABLE IF NOT EXISTS reject_reasays(
   code TEXT UNIQUE NOT NULL,
   sample_id INTEGER NOT NULL REFERENCES sample_seals(id),
   voided_cert_id INTEGER REFERENCES grade_certs(id),
+  assay_run_id INTEGER,
+  run_code TEXT NOT NULL DEFAULT '',
   reason TEXT NOT NULL,
   status TEXT NOT NULL,
+  race_key TEXT NOT NULL DEFAULT '',
   opened_at REAL NOT NULL,
   opened_by TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS run_mutex(
+  id INTEGER PRIMARY KEY,
+  mutex_key TEXT NOT NULL,
+  intent_code TEXT NOT NULL,
+  holder TEXT NOT NULL,
+  state TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  created_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS ship_releases(
   id INTEGER PRIMARY KEY,
@@ -275,12 +312,13 @@ def seed(conn: sqlite3.Connection) -> None:
         )
     for row in _load_json("assay_runs.json"):
         conn.execute(
-            "INSERT INTO assay_runs(code,sample_id,bench_id,status,cu_pct,fe_pct,au_gpt,s_pct,"
-            "started_at,finished_at,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO assay_runs(code,sample_id,bench_id,run_kind,status,cu_pct,fe_pct,au_gpt,s_pct,"
+            "started_at,finished_at,operator,note) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 row["code"],
                 row["sample_id"],
                 row.get("bench_id"),
+                row.get("run_kind", "routine"),
                 row["status"],
                 row.get("cu_pct"),
                 row.get("fe_pct"),
@@ -343,12 +381,14 @@ def seed(conn: sqlite3.Connection) -> None:
         )
     for row in _load_json("reject_reasays.json"):
         conn.execute(
-            "INSERT INTO reject_reasays(code,sample_id,voided_cert_id,reason,status,opened_at,opened_by,note) "
-            "VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO reject_reasays(code,sample_id,voided_cert_id,assay_run_id,run_code,reason,status,"
+            "opened_at,opened_by,note) VALUES(?,?,?,?,?,?,?,?,?,?)",
             (
                 row["code"],
                 row["sample_id"],
                 row.get("voided_cert_id"),
+                row.get("assay_run_id"),
+                row.get("run_code", ""),
                 row["reason"],
                 row["status"],
                 _t(row.get("opened_at", anchor)),

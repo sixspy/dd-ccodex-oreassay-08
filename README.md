@@ -14,7 +14,27 @@
 
 1. **封样→品位证**：未封样整笔拒写正式证 vs 只落影子品位草案待封样后原子升正  
 2. **扣湿→交割吨**：缺扣湿锁整笔拒写交割吨 vs 影子吨位草案  
-3. **退样复检**：同事务作废正式证并开复检 vs 影子作废草案  
+3. **退样复检**：同事务作废正式证并新建复检跑次 vs 影子作废草案（复检必新跑次）  
+
+## 主链路 · 复检必须新建化验跑次（oreassay-08）
+
+编号 `oreassay-08`，主链路定为「复检必须新建化验跑次」。复检须新跑次本篇立规，
+不借台位双占措辞；复检主持人一次定跑次号，严禁复用旧 ASY，化验页不设改号口。
+
+复检跑次正确性判口径两边不得混用：
+
+- **甲路径**：复检无新跑次整笔拒写，跑次正式簿保持零增并回滚（`POST /api/rejects`）。
+- **乙路径**：复检意图只落影子跑次草案，正式跑次区零改，待立项后原子升正
+  （`POST /api/rejects/reassay` → `POST /api/rejects/{id}/promote`，升正限主任）。
+
+并发争用占位键是 `复检跑次互斥:<sample_id>`（`run_mutex`），对打败方不得升正式，
+争用键可稽。取舍句后置：甲乙两径并存时，默认行甲（整笔拒写、零增回滚），
+影子草案只作立项储位。
+
+复检跑次须链封样与退样单：`GET /api/rejects/{sample_id}/chain` 跨表联检退样单、
+化验跑次、封样与作废正式证；化验台页按 `reject_chain` 出跑次链条图。
+
+复检化验规章：复检必起新跑次号，严禁复用旧 ASY，邻线台位互斥话术不入本册。
 
 ## 技术栈
 
@@ -68,7 +88,19 @@ docker compose up -d --build
 
 ## 主表
 
-mines, ore_lots, sample_seals, assay_runs, grade_certs, moisture_cuts, settle_tonnes, reject_reasays, ship_releases, lab_benches, audit_logs, lock_events, change_history
+mines, ore_lots, sample_seals, assay_runs, grade_certs, moisture_cuts, settle_tonnes, reject_reasays, ship_releases, lab_benches, run_mutex, audit_logs, lock_events, change_history
+
+## 复检红线测试（oreassay-08）
+
+三份独占，须先见红、再逐服务亮灯：
+
+- `tests/feat_reject_assay_write.py` — 甲路径：复检未 new assay run 整笔拒写；禁复用旧 ASY。
+- `tests/feat_reject_assay_board.py` — 乙路径：总览不得把「无新跑次」当齐套复检假绿。
+- `tests/feat_reject_assay_race.py` — 争用：入口 `race_reject_new_assay`，夺键单成、败方零正式改。
+
+```powershell
+python -m pytest tests/feat_reject_assay_write.py tests/feat_reject_assay_board.py tests/feat_reject_assay_race.py
+```
 
 ## 空桩（501）
 

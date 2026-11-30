@@ -1,4 +1,8 @@
-"""取样封样。"""
+"""取样封样。
+
+〔复检跑次复现链〕sample_seals.id ← assay_runs.sample_id(run_kind=reject)
+← reject_reasays.assay_run_id；封样与新跑次同链。
+"""
 from __future__ import annotations
 
 import time

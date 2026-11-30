@@ -90,6 +90,17 @@ def test_ship_requires_settle(client):
 
 def test_reject_voids_official(client):
     h = auth(client, "assayer", "assay123")
+    # 复检必新跑次：无新跑次整笔拒写。
+    blocked = client.post(
+        "/api/rejects",
+        headers=h,
+        json={
+            "code": f"RJ-BAD-{int(time.time())}",
+            "sample_id": 1,
+            "reason": "封签破损",
+        },
+    )
+    assert blocked.status_code == 409
     r = client.post(
         "/api/rejects",
         headers=h,
@@ -97,9 +108,12 @@ def test_reject_voids_official(client):
             "code": f"RJ-T-{int(time.time())}",
             "sample_id": 1,
             "reason": "封签破损",
+            "run_code": f"ASY-RJ-T-{int(time.time())}",
+            "bench_id": 3,
         },
     )
     assert r.status_code == 200, r.text
+    assert r.json()["assay_run_code"].startswith("ASY-RJ-T-")
     cert = client.get("/api/grades/1", headers=h).json()
     assert cert["status"] == "voided"
 

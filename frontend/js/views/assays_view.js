@@ -31,14 +31,18 @@ window.OAAssays = {
       <h2 class="section-title">化验台账</h2>
       <input class="filter-input" v-model="filter" placeholder="筛选关键字…" />
     </div>
+    <p class="hint rule">复检跑次以 run_kind=reject 标注；跑次号立项即定，本页只读不改号。</p>
     <div class="msg err" v-if="err">{{ err }}</div>
     <p class="hint" v-if="loading">加载中…</p>
     <div class="table-wrap" v-else>
       <table class="data-table">
-        <thead><tr><th>code</th><th>sample_code</th><th>status</th><th>cu_pct</th><th>fe_pct</th></tr></thead>
+        <thead><tr><th>code</th><th>sample_code</th><th>run_kind</th><th>status</th><th>cu_pct</th><th>fe_pct</th><th>reject</th></tr></thead>
         <tbody>
           <tr v-for="row in filtered" :key="row.id" :class="rowClass(row)">
-            <td>{{ row.code }}</td><td>{{ row.sample_code }}</td><td>{{ row.status }}</td><td>{{ row.cu_pct }}</td><td>{{ row.fe_pct }}</td>
+            <td>{{ row.code }}</td><td>{{ row.sample_code }}</td>
+            <td>{{ row.run_kind || "routine" }}</td>
+            <td>{{ row.status }}</td><td>{{ row.cu_pct }}</td><td>{{ row.fe_pct }}</td>
+            <td>{{ row.reject_id || "—" }}</td>
           </tr>
         </tbody>
       </table>
@@ -47,8 +51,8 @@ window.OAAssays = {
     </div>
     <section class="panel help">
       <h3>业务提示</h3>
+      <p>复检必起新跑次号，严禁复用旧 ASY；影子草案状态为 draft，不入正式簿。</p>
       <p>矿批取样后须先封样冻结，才能出具正式品位证并回写交割吨位。</p>
-      <p>扣湿锁定后方可交割；交割回写后方可发运放行。</p>
     </section>
   </div>`
 };

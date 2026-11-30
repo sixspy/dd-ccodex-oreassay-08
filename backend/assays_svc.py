@@ -1,4 +1,8 @@
-"""化验批次。"""
+"""化验批次。
+
+〔复检跑次复现链〕assay_runs(run_kind=reject) 由退样单立项，一次定号；
+跑次号不可改，旧 ASY 不作复检载体。
+"""
 from __future__ import annotations
 
 import time
@@ -28,7 +32,11 @@ class AssayResultBody(BaseModel):
 
 
 @router.get("")
-def list_assays(user=Depends(current_user), sample_id: int | None = Query(None)):
+def list_assays(
+    user=Depends(current_user),
+    sample_id: int | None = Query(None),
+    run_kind: str | None = Query(None),
+):
     with connect() as conn:
         q = (
             "SELECT a.*, s.code sample_code, b.name bench_name FROM assay_runs a "
@@ -39,6 +47,9 @@ def list_assays(user=Depends(current_user), sample_id: int | None = Query(None))
         if sample_id:
             q += " AND a.sample_id=?"
             args.append(sample_id)
+        if run_kind:
+            q += " AND a.run_kind=?"
+            args.append(run_kind)
         q += " ORDER BY a.id DESC"
         return rows_to_list(conn.execute(q, args).fetchall())
 
@@ -64,9 +75,18 @@ def start_assay(body: AssayBody, user=Depends(require_roles("assayer", "admin"))
         if conn.execute("SELECT id FROM assay_runs WHERE code=?", (body.code,)).fetchone():
             raise HTTPException(409, "化验编号重复")
         cur = conn.execute(
-            "INSERT INTO assay_runs(code,sample_id,bench_id,status,started_at,operator,note) "
-            "VALUES(?,?,?,?,?,?,?)",
-            (body.code, body.sample_id, body.bench_id, "running", time.time(), user["username"], body.note),
+            "INSERT INTO assay_runs(code,sample_id,bench_id,run_kind,status,started_at,operator,note) "
+            "VALUES(?,?,?,?,?,?,?,?)",
+            (
+                body.code,
+                body.sample_id,
+                body.bench_id,
+                "routine",
+                "running",
+                time.time(),
+                user["username"],
+                body.note,
+            ),
         )
         aid = cur.lastrowid
         audit(conn, user["username"], "assay.start", body.code, bench["name"])

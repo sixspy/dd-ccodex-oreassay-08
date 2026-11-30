@@ -29,6 +29,17 @@ def dashboard(user=Depends(current_user)):
         settle_posted = c("SELECT COUNT(*) FROM settle_tonnes WHERE status='posted'")
         ship_released = c("SELECT COUNT(*) FROM ship_releases WHERE status='released'")
         pending_assay = c("SELECT COUNT(*) FROM assay_runs WHERE status='running'")
+        # 复检跑次口径：正式簿 / 影子草案 / 未新跑次（不得算齐套）。
+        reject_runs_formal = c(
+            "SELECT COUNT(*) FROM assay_runs WHERE run_kind='reject' AND status!='draft'"
+        )
+        reject_runs_shadow = c(
+            "SELECT COUNT(*) FROM assay_runs WHERE run_kind='reject' AND status='draft'"
+        )
+        rejects_without_run = c(
+            "SELECT COUNT(*) FROM reject_reasays r WHERE NOT EXISTS "
+            "(SELECT 1 FROM assay_runs a WHERE a.reject_id=r.id)"
+        )
         return {
             "product": PRODUCT_META["name"],
             "domain": PRODUCT_META["domain"],
@@ -46,5 +57,10 @@ def dashboard(user=Depends(current_user)):
             "ship_released": ship_released,
             "assay_running": pending_assay,
             "open_rejects": c("SELECT COUNT(*) FROM reject_reasays WHERE status='open'"),
+            "reject_runs_formal": reject_runs_formal,
+            "reject_runs_shadow": reject_runs_shadow,
+            "rejects_without_run": rejects_without_run,
+            "reject_complete": rejects_without_run == 0,
             "lab_benches": c("SELECT COUNT(*) FROM lab_benches"),
+            "run_mutex_active": c("SELECT COUNT(*) FROM run_mutex WHERE state='held'"),
         }

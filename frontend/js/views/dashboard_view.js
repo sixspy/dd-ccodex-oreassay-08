@@ -21,6 +21,14 @@ window.OADashboard = {
       <p>{{ d.skeleton }}</p>
       <h3>H3 备择写路径</h3>
       <ul><li v-for="(h,i) in d.h3_candidates" :key="i">{{ h }}</li></ul>
+      <h3>复检跑次口径</h3>
+      <div class="grid-cards">
+        <div class="stat"><div class="k">正式复检跑次</div><div class="v">{{ d.reject_runs_formal }}</div></div>
+        <div class="stat"><div class="k">影子草案</div><div class="v">{{ d.reject_runs_shadow }}</div></div>
+        <div class="stat"><div class="k">未新跑次退样</div><div class="v">{{ d.rejects_without_run }}</div></div>
+        <div class="stat"><div class="k">复检齐套</div><div class="v">{{ d.reject_complete ? "齐" : "未齐" }}</div></div>
+      </div>
+      <div class="msg err" v-if="d.rejects_without_run > 0">有 {{ d.rejects_without_run }} 笔退样未挂新跑次，不得判齐套复检。</div>
       <h3>矿批状态分布</h3>
       <div class="grid-cards">
         <div class="stat" v-for="(v,k) in d.lots_by_status" :key="k">
@@ -44,6 +52,7 @@ window.OADashboard = {
         "发运放行": d.ship_released,
         "在检批次": d.assay_running,
         "开放退样": d.open_rejects,
+        "正式复检跑次": d.reject_runs_formal,
         "化验台": d.lab_benches,
       };
     },

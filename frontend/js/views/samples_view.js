@@ -1,6 +1,6 @@
 window.OASamples = {
   props: ["refreshKey"],
-  data() { return { rows: [], err: "", loading: false, filter: "" }; },
+  data() { return { rows: [], chain: null, err: "", loading: false, filter: "" }; },
   computed: {
     filtered() {
       const q = this.filter.trim().toLowerCase();
@@ -16,6 +16,10 @@ window.OASamples = {
       try { this.rows = await OAApi.samples(); this.err = ""; }
       catch (e) { this.err = e.message; }
       finally { this.loading = false; }
+    },
+    async showChain(row) {
+      try { this.chain = await OAApi.rejectChain(row.id); }
+      catch (e) { this.err = e.message; }
     },
     rowClass(row) {
       const s = row.status;
@@ -35,20 +39,35 @@ window.OASamples = {
     <p class="hint" v-if="loading">加载中…</p>
     <div class="table-wrap" v-else>
       <table class="data-table">
-        <thead><tr><th>code</th><th>lot_code</th><th>status</th><th>weight_kg</th><th>sealed_at</th></tr></thead>
+        <thead><tr><th>code</th><th>lot_code</th><th>status</th><th>weight_kg</th><th>sealed_at</th><th>复检链</th></tr></thead>
         <tbody>
           <tr v-for="row in filtered" :key="row.id" :class="rowClass(row)">
-            <td>{{ row.code }}</td><td>{{ row.lot_code }}</td><td>{{ row.status }}</td><td>{{ row.weight_kg }}</td><td>{{ row.sealed_at }}</td>
+            <td>{{ row.code }}</td><td>{{ row.lot_code }}</td><td>{{ row.status }}</td><td>{{ row.weight_kg }}</td>
+            <td>{{ row.sealed_at }}</td>
+            <td><button type="button" class="btn ghost tiny" @click="showChain(row)">查</button></td>
           </tr>
         </tbody>
       </table>
       <p class="foot" v-if="!filtered.length">暂无记录。</p>
       <p class="foot">共 {{ filtered.length }} 条 · 接口 /api/samples</p>
     </div>
+    <section class="panel" v-if="chain && chain.links.length">
+      <h3>封样 ↔ 复检跑次链 · {{ chain.sample_id }}</h3>
+      <p class="foot">互斥键 {{ chain.mutex_key }} · 持有 {{ chain.mutex_holder || "无" }}</p>
+      <table class="data-table">
+        <thead><tr><th>退样单</th><th>复检跑次</th><th>跑次状态</th><th>作废证</th></tr></thead>
+        <tbody>
+          <tr v-for="l in chain.links" :key="l.reject_id">
+            <td>{{ l.reject_code }}</td><td>{{ l.run_code_actual || "未新跑次" }}</td>
+            <td>{{ l.run_status || "—" }}</td><td>{{ l.voided_cert_code || "—" }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
     <section class="panel help">
       <h3>业务提示</h3>
-      <p>矿批取样后须先封样冻结，才能出具正式品位证并回写交割吨位。</p>
-      <p>扣湿锁定后方可交割；交割回写后方可发运放行。</p>
+      <p>退样复检须新建化验跑次，新跑次须链封样与退样单；封样为复检跑次链首环。</p>
+      <p>复检跑次链由化验台页链条图呈现，封样页只认矿样状态。</p>
     </section>
   </div>`
 };

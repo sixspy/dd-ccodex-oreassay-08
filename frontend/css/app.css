@@ -75,6 +75,13 @@ body {
   border-color: #5a3f2e;
 }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn.tiny { padding: 0.22rem 0.5rem; font-size: 0.76rem; font-weight: 500; }
+.hint.rule {
+  border-left: 3px solid var(--copper);
+  padding: 0.35rem 0.65rem;
+  background: rgba(200, 113, 55, 0.08);
+  color: #e6d3c1;
+}
 .shell {
   display: grid;
   grid-template-columns: 228px 1fr;
